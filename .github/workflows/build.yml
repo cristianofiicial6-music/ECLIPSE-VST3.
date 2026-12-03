@@ -1,26 +1,35 @@
-name: macOS plugin build
+name: Build CristianVocalSuite (macOS)
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-14
-            architecture: arm64
-          - runner: macos-13
-            architecture: x86_64
-    runs-on: ${{ matrix.runner }}
+  build-macos:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=${{ matrix.architecture }}
-      - name: Build plugin formats
-        run: cmake --build build --config Release --parallel 3
+      - uses: actions/checkout@v5
+
+      - name: Configure (Universal)
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          find build -maxdepth 4 -name "*.vst3" -exec cp -R {} dist/ \;
+          find build -maxdepth 4 -name "*.component" -exec cp -R {} dist/ \;
+          for p in dist/*; do codesign --force --deep -s - "$p"; done
+          cd dist && zip -r -y ../CristianVocalSuite-macOS.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CristianVocalSuite-macOS
+          path: CristianVocalSuite-macOS.zip
